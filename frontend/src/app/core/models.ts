@@ -323,6 +323,10 @@ export interface Staff {
   taluk?: string;
   gramPanchayat?: string;
   active?: boolean;
+  /** Id of the Staff-role login linked to this person, if any (set by the server). */
+  loginUserId?: string;
+  /** Write-only: creates the login, or resets its password. Never returned by the server. */
+  password?: string;
 }
 
 export interface Center {
