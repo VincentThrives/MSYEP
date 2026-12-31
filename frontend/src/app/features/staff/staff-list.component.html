@@ -35,8 +35,21 @@
               <mat-form-field appearance="outline"><mat-label>Phone</mat-label>
                 <input matInput [(ngModel)]="form.phone" /></mat-form-field>
               <mat-form-field appearance="outline"><mat-label>Email</mat-label>
-                <input matInput [(ngModel)]="form.email" /></mat-form-field>
+                <input matInput type="email" [(ngModel)]="form.email" /></mat-form-field>
             </div>
+            <div class="row" *ngIf="canManageLogin">
+              <mat-form-field appearance="outline">
+                <mat-label>{{ form.loginUserId ? 'New login password' : 'Login password' }}</mat-label>
+                <mat-icon matPrefix>lock</mat-icon>
+                <input matInput [type]="hidePassword ? 'password' : 'text'" [(ngModel)]="form.password"
+                       autocomplete="new-password" />
+                <button mat-icon-button matSuffix type="button" class="pwd-toggle" (click)="hidePassword = !hidePassword"
+                        [attr.aria-label]="hidePassword ? 'Show password' : 'Hide password'">
+                  <mat-icon>{{ hidePassword ? 'visibility_off' : 'visibility' }}</mat-icon>
+                </button>
+              </mat-form-field>
+            </div>
+            <p class="login-hint" *ngIf="canManageLogin">{{ loginHint() }}</p>
           </div>
         </mat-tab>
 
@@ -74,7 +87,7 @@
           <mat-icon>arrow_back</mat-icon> Back</button>
         <button mat-flat-button color="primary" *ngIf="!isLastTab" (click)="goTo(tabIndex() + 1)">
           Next <mat-icon>arrow_forward</mat-icon></button>
-        <button mat-flat-button color="primary" *ngIf="isLastTab" (click)="save()">
+        <button mat-flat-button color="primary" *ngIf="isLastTab" [disabled]="saving()" (click)="save()">
           <mat-icon>check</mat-icon> {{ form.id ? 'Save' : 'Submit' }}</button>
       </div>
     </div>
