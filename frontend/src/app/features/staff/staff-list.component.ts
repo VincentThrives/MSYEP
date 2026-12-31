@@ -11,6 +11,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 
+import { AuthService } from '../../core/auth.service';
 import { DataService } from '../../core/data.service';
 import { Center, Staff, Zone } from '../../core/models';
 import { LocationPickerComponent } from '../../shared/location-picker.component';
@@ -32,6 +33,11 @@ export class StaffListComponent {
   private snack = inject(MatSnackBar);
   private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
+  private auth = inject(AuthService);
+
+  /** Only Admins and Super Admins may create staff logins or set their passwords. */
+  readonly canManageLogin = ['SUPER_ADMIN', 'ADMIN'].includes(this.auth.role() ?? '');
+  hidePassword = true;
 
   cols = ['name', 'designation', 'phone', 'zone', 'district', 'actions'];
   staff = signal<Staff[]>([]);
@@ -140,26 +146,65 @@ export class StaffListComponent {
     this.fDistrict.set(''); this.fTaluk.set(''); this.fGp.set(''); this.fSearch.set('');
   }
 
+  /** True while a save request is in flight, so repeated clicks can't create copies. */
+  saving = signal(false);
+
   save(): void {
+    if (this.saving()) return;
     if (!this.form.name) {
       this.snack.open('Name is required', 'OK', { duration: 2500 });
       return;
     }
+    const loginProblem = this.loginProblem();
+    if (loginProblem) {
+      this.tabIndex.set(0);
+      this.snack.open(loginProblem, 'OK', { duration: 3500 });
+      return;
+    }
+    if (!this.form.password) delete this.form.password;
+    this.saving.set(true);
     const obs = this.form.id
       ? this.data.updateStaff(this.form.id, this.form)
       : this.data.createStaff(this.form);
     obs.subscribe({
       next: () => {
+        this.saving.set(false);
         this.snack.open('Staff saved', 'OK', { duration: 2000 });
         this.editing.set(false);
         this.load();
       },
-      error: (e) => this.snack.open(e?.error?.message || 'Save failed', 'OK', { duration: 3000 }),
+      error: (e) => {
+        this.saving.set(false);
+        this.snack.open(e?.error?.message || 'Save failed', 'OK', { duration: 4000 });
+      },
     });
   }
 
+  /** Text under the password field: what saving will do to this person's login. */
+  loginHint(): string {
+    if (this.form.loginUserId) return 'Has a Staff login (their email). Leave blank to keep the current password.';
+    return this.form.id
+      ? 'No login yet. Enter a password to create a Staff login (signs in with their email).'
+      : 'Creates a Staff login that signs in with their email. At least 6 characters.';
+  }
+
+  /** Why the login can't be created/reset as entered, or null if it's fine. */
+  private loginProblem(): string | null {
+    if (!this.canManageLogin) return null;
+    const pwd = this.form.password?.trim() || '';
+    if (!this.form.id && !pwd) return 'Set a login password for the new staff member';
+    if (pwd && pwd.length < 6) return 'Password must be at least 6 characters';
+    if ((pwd || this.form.loginUserId) && !this.form.email?.trim()) {
+      return 'Email is required: it is the login username';
+    }
+    return null;
+  }
+
   remove(s: Staff): void {
-    if (!s.id || !confirm(`Delete staff "${s.name}"?`)) return;
+    const msg = s.loginUserId
+      ? `Delete staff "${s.name}"? Their Staff login will be deleted too, so they can no longer sign in.`
+      : `Delete staff "${s.name}"?`;
+    if (!s.id || !confirm(msg)) return;
     this.data.deleteStaff(s.id).subscribe(() => {
       this.snack.open('Staff deleted', 'OK', { duration: 2000 });
       this.load();
